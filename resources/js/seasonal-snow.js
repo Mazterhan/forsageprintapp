@@ -258,10 +258,12 @@ export function initializeSeasonalSnow() {
         }
         lastScatter = timestamp;
         const center = Math.round(event.clientX / 8);
+        const remainingDepth = Math.max(0, height - event.clientY);
         for (let offset = -6; offset <= 6; offset++) {
             const index = center + offset;
             if (index < 0 || index >= snow.length || snow[index] < 0.5) continue;
-            const removed = snow[index] * (1 - Math.abs(offset) / 7);
+            const removableDepth = Math.max(0, snow[index] - remainingDepth);
+            const removed = removableDepth * (1 - Math.abs(offset) / 7);
             snow[index] -= removed;
             if (fragments.length < 140 && removed > 0.5) {
                 fragments.push({
