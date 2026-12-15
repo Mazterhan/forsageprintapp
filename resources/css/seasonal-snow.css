@@ -1,0 +1,137 @@
+.seasonal-snow {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 18000;
+    pointer-events: none;
+}
+
+.seasonal-snow-controls {
+    position: fixed;
+    right: calc(14px + env(safe-area-inset-right, 0px));
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+    z-index: 18001;
+}
+
+.seasonal-snow-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 1px solid #b9d2e8;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 94%);
+    color: #527da3;
+    box-shadow: 0 2px 10px rgb(30 64 100 / 12%);
+    font-size: 23px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+.seasonal-snow-toggle[aria-pressed="false"] {
+    opacity: 0.6;
+}
+
+.seasonal-snow-toggle:focus-visible {
+    outline: 2px solid #698de3;
+    outline-offset: 3px;
+}
+
+.seasonal-snow-toggle:disabled {
+    cursor: default;
+}
+
+.seasonal-snow[hidden],
+.seasonal-snow-controls[hidden],
+.seasonal-snow-settings[hidden],
+.seasonal-snow-motion-hint[hidden] {
+    display: none;
+}
+
+.seasonal-snow-settings {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+    width: min(240px, calc(100vw - 28px));
+    margin-bottom: 10px;
+    padding: 16px;
+    border: 1px solid #c8dcec;
+    border-radius: 12px;
+    background: rgb(255 255 255 / 98%);
+    color: #334155;
+    box-shadow: 0 6px 24px rgb(30 64 100 / 16%);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.seasonal-snow-settings::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: 100%;
+    height: 10px;
+}
+
+.seasonal-snow-intensity-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.seasonal-snow-accumulation {
+    display: block;
+    width: 100%;
+    margin-bottom: 14px;
+    padding: 7px 12px;
+    border: 1px solid #c8dcec;
+    border-radius: 7px;
+    background: #f1f5f9;
+    color: #475569;
+    font: inherit;
+    cursor: pointer;
+}
+
+.seasonal-snow-accumulation[aria-pressed="true"] {
+    border-color: #698de3;
+    background: #e8efff;
+    color: #365aab;
+}
+
+.seasonal-snow-accumulation:focus-visible {
+    outline: 2px solid #698de3;
+    outline-offset: 2px;
+}
+
+.seasonal-snow-intensity input {
+    accent-color: #698de3;
+}
+
+.seasonal-snow-intensity {
+    display: block;
+}
+
+.seasonal-snow-intensity input {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    cursor: pointer;
+}
+
+.seasonal-snow-motion-hint {
+    margin: 12px 0 0;
+    color: #64748b;
+    font-size: 12px;
+}
+
+@media print {
+    .seasonal-snow,
+    .seasonal-snow-controls {
+        display: none !important;
+    }
+}

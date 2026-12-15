@@ -1,4 +1,5 @@
 @php($pwaBasePath = rtrim(request()->getBaseUrl() ?: '', '/'))
+<meta name="seasonal-snow-user" content="{{ auth()->user()?->public_id ?? 'guest' }}">
 <link rel="manifest" href="{{ $pwaBasePath }}/manifest.webmanifest?v=2">
 <meta name="service-worker-url" content="{{ $pwaBasePath }}/service-worker.js">
 <meta name="theme-color" content="#FCEEDF">
