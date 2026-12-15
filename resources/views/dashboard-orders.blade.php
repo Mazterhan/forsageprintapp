@@ -100,6 +100,20 @@
         };
         $modalPaymentOrders = $buildModalOrders($paymentStatusAnalyticsOrders);
         $modalOrderStatusOrders = $buildModalOrders($orderStatusAnalyticsOrders);
+        $modalPaymentClients = collect($paymentStatusClients ?? [])->map(function ($rows) use ($showFinance, $canOpenClient) {
+            return collect($rows)->map(function (array $row) use ($showFinance, $canOpenClient): array {
+                $result = [
+                    'client' => $row['client_name'],
+                    'orders_count' => (int) $row['orders_count'],
+                    'client_url' => $canOpenClient && $row['client_public_id'] ? route('orders.clients.show', $row['client_public_id']) : null,
+                ];
+                if ($showFinance) {
+                    $result['total_cost'] = (float) $row['total_cost'];
+                }
+
+                return $result;
+            })->values();
+        });
     @endphp
 
     <style>
@@ -328,7 +342,16 @@
                             <div class="orders-analytics-status-grid">
                                 @foreach($statusStats as $status)
                                     @php($share = ((int) ($kpi['order_count'] ?? 0)) > 0 ? ((int) $status['count'] / (int) $kpi['order_count']) * 100 : 0)
-                                    <div class="orders-analytics-panel rounded-lg border bg-white p-4 shadow-sm {{ $status['className'] }}">
+                                    <div
+                                        class="orders-analytics-panel rounded-lg border bg-white p-4 shadow-sm {{ $status['className'] }} {{ $showTables ? 'orders-analytics-popup-trigger' : '' }}"
+                                        @if($showTables)
+                                            data-analytics-popup="payment-clients"
+                                            data-status="{{ $status['key'] }}"
+                                            role="button"
+                                            tabindex="0"
+                                            aria-label="Клієнти зі статусом оплати «{{ $status['label'] }}»"
+                                        @endif
+                                    >
                                         <div class="flex items-center justify-between gap-3">
                                             <span class="text-sm font-semibold">{{ $status['label'] }}</span>
                                             <span class="text-xl font-bold">{{ number_format((int) $status['count'], 0, '.', ' ') }}</span>
@@ -712,9 +735,12 @@
                 investors: @json($showTables ? $modalInvestors : []),
                 paymentStatusOrders: @json($showTables ? $modalPaymentOrders : []),
                 orderStatusOrders: @json($showTables ? $modalOrderStatusOrders : []),
+                paymentClients: @json($showTables && $showKpi ? $modalPaymentClients : (object) []),
             };
+            const paymentStatusLabels = @json(collect($statusStats)->pluck('label', 'key'));
             const showFinance = @json($showFinance);
             const modal = document.getElementById('ordersAnalyticsModal');
+            const modalPanel = modal?.firstElementChild;
             const modalTitle = document.getElementById('ordersAnalyticsModalTitle');
             const modalHead = document.getElementById('ordersAnalyticsModalHead');
             const modalBody = document.getElementById('ordersAnalyticsModalBody');
@@ -741,6 +767,11 @@
                     numberColumn('payments_total', 'Сплачено', { format: money }),
                     numberColumn('debt_total', 'Борг', { format: money, className: 'font-bold text-red-700' }),
                 ] : []),
+            ];
+            const paymentClientColumns = [
+                textColumn('client', 'Клієнт', { linkKey: 'client_url', sortable: false }),
+                numberColumn('orders_count', 'Кількість замовлень', { format: integer }),
+                ...(showFinance ? [numberColumn('total_cost', 'Загальна вартість (грн)', { format: money })] : []),
             ];
             const investorColumns = [
                 textColumn('client', 'Клієнт', { linkKey: 'client_url' }),
@@ -778,12 +809,16 @@
                 modalColumns.forEach((item) => {
                     const th = document.createElement('th');
                     th.className = `border-b px-3 py-3 ${item.align === 'right' ? 'text-right' : 'text-left'}`;
-                    const button = document.createElement('button');
-                    button.type = 'button';
-                    button.className = `orders-analytics-sort-button ${item.align === 'right' ? 'is-right' : ''}`;
-                    button.dataset.sortKey = item.key;
-                    button.textContent = `${item.label} ${sortKey === item.key ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}`;
-                    th.appendChild(button);
+                    if (item.sortable === false) {
+                        th.textContent = item.label;
+                    } else {
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = `orders-analytics-sort-button ${item.align === 'right' ? 'is-right' : ''}`;
+                        button.dataset.sortKey = item.key;
+                        button.textContent = `${item.label} ${sortKey === item.key ? (sortDirection === 'asc' ? '▲' : '▼') : '↕'}`;
+                        th.appendChild(button);
+                    }
                     headerRow.appendChild(th);
                 });
                 modalHead.replaceChildren(headerRow);
@@ -830,7 +865,14 @@
 
             function openAnalyticsModal(type, status = '') {
                 if (!modal) return;
-                if (type === 'debtors') {
+                modalPanel.style.maxWidth = type === 'payment-clients' ? '1100px' : '';
+                if (type === 'payment-clients') {
+                    modalTitle.textContent = `Клієнти зі статусом оплати «${paymentStatusLabels[status] || status}»`;
+                    modalRows = analyticsData.paymentClients[status] || [];
+                    modalColumns = paymentClientColumns;
+                    sortKey = showFinance ? 'total_cost' : 'orders_count';
+                    sortDirection = 'desc';
+                } else if (type === 'debtors') {
                     modalTitle.textContent = 'Боржники за замовленнями — повна таблиця';
                     modalRows = analyticsData.debtors;
                     modalColumns = debtorColumns;

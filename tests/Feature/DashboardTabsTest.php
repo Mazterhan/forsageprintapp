@@ -493,6 +493,94 @@ class DashboardTabsTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_payment_status_tiles_group_clients_by_full_order_cost_and_keep_existing_details(): void
+    {
+        $user = $this->analyticsUser();
+        $firstClient = Client::factory()->create(['name' => 'Однакова назва']);
+        $secondClient = Client::factory()->create(['name' => 'Однакова назва']);
+        foreach ([[$firstClient, 100, 0], [$firstClient, 250, 0], [$secondClient, 400, 0], [$firstClient, 900, 100], [$firstClient, 500, 500], [$secondClient, 600, 700]] as [$client, $cost, $paid]) {
+            $order = Order::factory()->create([
+                'client_id' => $client->id, 'customer_name' => 'Застаріла назва',
+                'created_by' => $user->id, 'status' => Order::STATUS_NEW,
+                'total_cost' => $cost, 'payments_total' => 99999,
+            ]);
+            if ($paid > 0) {
+                ClientPayment::query()->create([
+                    'client_id' => $client->id, 'order_id' => $order->id,
+                    'amount' => $paid, 'amount_uah' => $paid, 'currency' => 'UAH',
+                    'payment_type' => 'order', 'paid_at' => now(),
+                    'created_by' => $user->id, 'updated_by' => $user->id,
+                ]);
+            }
+        }
+        Order::factory()->create(['client_id' => $firstClient->id, 'status' => Order::STATUS_CANCELLED, 'total_cost' => 50000]);
+        Order::factory()->create(['client_id' => $firstClient->id, 'hidden_at' => now(), 'total_cost' => 60000]);
+
+        $response = $this->actingAs($user)->get(route('dashboard', ['tab' => 'orders', 'period' => 'all']))->assertOk();
+        $groups = $response->viewData('paymentStatusClients');
+        $this->assertSame(2, $groups['unpaid']->count());
+        $this->assertSame($secondClient->public_id, $groups['unpaid'][0]['client_public_id']);
+        $this->assertSame(400.0, $groups['unpaid'][0]['total_cost']);
+        $this->assertSame(350.0, $groups['unpaid'][1]['total_cost']);
+        $this->assertSame(2, $groups['unpaid'][1]['orders_count']);
+        $this->assertSame('Однакова назва', $groups['unpaid'][1]['client_name']);
+        $this->assertSame(900.0, $groups['partial'][0]['total_cost']);
+        $this->assertSame(500.0, $groups['paid'][0]['total_cost']);
+        $this->assertSame(600.0, $groups['overpaid'][0]['total_cost']);
+        $this->assertSame(4, substr_count($response->getContent(), 'data-analytics-popup="payment-clients"'));
+        $this->assertSame(4, substr_count($response->getContent(), 'data-analytics-popup="payment-status"'));
+
+        $this->get(route('dashboard', ['tab' => 'orders', 'period' => 'all', 'client_id' => [$firstClient->id]]))
+            ->assertOk()->assertViewHas('paymentStatusClients', fn ($rows): bool => $rows['unpaid']->count() === 1
+                && $rows['unpaid'][0]['client_public_id'] === $firstClient->public_id
+                && $rows['overpaid']->isEmpty());
+    }
+
+    public function test_payment_client_summary_respects_period_own_scope_and_has_no_hundred_order_limit(): void
+    {
+        $user = $this->createUserWithRole([
+            'can_analytics' => true, 'analytics_orders_show_kpi' => true,
+            'analytics_orders_show_tables' => true, 'analytics_orders_finance_access' => true,
+            'can_orders' => true, 'orders_access' => true, 'orders_scope' => 'own',
+        ]);
+        $other = $this->createAdminUser();
+        $client = Client::factory()->create();
+        $updatedAt = now()->subDay();
+        Order::factory()->count(101)->create([
+            'client_id' => $client->id, 'created_by' => $user->id,
+            'status' => Order::STATUS_NEW, 'total_cost' => 100, 'updated_at' => $updatedAt,
+        ]);
+        Order::factory()->create(['client_id' => $client->id, 'created_by' => $other->id, 'total_cost' => 99999, 'updated_at' => $updatedAt]);
+        Order::factory()->create(['client_id' => $client->id, 'created_by' => $user->id, 'total_cost' => 88888, 'updated_at' => now()->subYear()]);
+        $this->actingAs($user)->get(route('dashboard', [
+            'tab' => 'orders', 'period' => 'custom',
+            'from' => $updatedAt->copy()->subDay()->toDateString(), 'to' => now()->toDateString(),
+        ]))->assertOk()->assertViewHas('paymentStatusClients', fn ($rows): bool => $rows['unpaid']->count() === 1
+            && $rows['unpaid'][0]['orders_count'] === 101 && $rows['unpaid'][0]['total_cost'] === 10100.0);
+    }
+
+    public function test_payment_client_summary_does_not_expose_finance_or_bypass_table_permission(): void
+    {
+        $client = Client::factory()->create();
+        $user = $this->createUserWithRole([
+            'can_analytics' => true, 'analytics_orders_show_kpi' => true,
+            'analytics_orders_show_tables' => true, 'analytics_orders_finance_access' => false,
+        ]);
+        Order::factory()->count(2)->create(['client_id' => $client->id, 'created_by' => $user->id, 'total_cost' => 123456, 'status' => Order::STATUS_NEW]);
+        $this->actingAs($user)->get(route('dashboard', ['tab' => 'orders', 'period' => 'all']))->assertOk()
+            ->assertViewHas('paymentStatusClients', fn ($rows): bool => $rows['unpaid'][0]['orders_count'] === 2
+                && ! array_key_exists('total_cost', $rows['unpaid'][0]))
+            ->assertDontSee('123456')
+            ->assertDontSee('246912');
+        $withoutTables = $this->createUserWithRole([
+            'can_analytics' => true, 'analytics_orders_show_kpi' => true,
+            'analytics_orders_show_tables' => false, 'analytics_orders_finance_access' => true,
+        ]);
+        $this->actingAs($withoutTables)->get(route('dashboard', ['tab' => 'orders', 'period' => 'all']))->assertOk()
+            ->assertViewHas('paymentStatusClients', [])
+            ->assertDontSee('data-analytics-popup="payment-clients"', false);
+    }
+
     private function analyticsUser()
     {
         return $this->createUserWithRole([

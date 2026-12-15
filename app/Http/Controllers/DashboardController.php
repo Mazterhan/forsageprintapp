@@ -850,6 +850,30 @@ class DashboardController extends Controller
             ->reject(static fn (array $order): bool => $order['order_status'] === Order::STATUS_CANCELLED)
             ->values();
         $ordersForPaymentStatusDetails = $ordersForPeriodList;
+        $paymentStatusClients = [];
+        if ($permissions->can($user, 'analytics_orders_show_kpi') && $permissions->can($user, 'analytics_orders_show_tables')) {
+            $showPaymentClientFinance = $permissions->can($user, 'analytics_orders_finance_access');
+            foreach (array_keys($statusDefinitions) as $paymentStatus) {
+                $paymentStatusClients[$paymentStatus] = $ordersForPaymentStatusDetails
+                    ->where('status', $paymentStatus)
+                    ->groupBy('client_key')
+                    ->map(function ($clientOrders) use ($showPaymentClientFinance): array {
+                        $firstOrder = $clientOrders->first();
+                        $row = [
+                            'client_name' => $firstOrder['customer'],
+                            'client_public_id' => $firstOrder['client_public_id'],
+                            'orders_count' => $clientOrders->count(),
+                        ];
+                        if ($showPaymentClientFinance) {
+                            $row['total_cost'] = round($clientOrders->sum('total_cost'), 2);
+                        }
+
+                        return $row;
+                    })
+                    ->sortByDesc($showPaymentClientFinance ? 'total_cost' : 'orders_count')
+                    ->values();
+            }
+        }
         $ordersForStatusDetails = $analyticsOrders
             ->reject(static fn (array $order): bool => $order['is_merged_source_order'])
             ->values();
@@ -939,6 +963,7 @@ class DashboardController extends Controller
             'investorClients' => $investorClients,
             'analyticsOrders' => $ordersForPeriodList->take(100)->values(),
             'paymentStatusAnalyticsOrders' => $ordersForPaymentStatusDetails,
+            'paymentStatusClients' => $paymentStatusClients,
             'orderStatusAnalyticsOrders' => $ordersForStatusDetails,
             'dashboardPermissions' => [
                 'show_kpi' => $permissions->can($user, 'analytics_orders_show_kpi'),
