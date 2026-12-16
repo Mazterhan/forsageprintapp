@@ -192,8 +192,8 @@ export function initializeSeasonalSnow() {
         const elapsed = lastFrame ? Math.min((timestamp - lastFrame) / 1000, 0.1) : 0;
         lastFrame = timestamp;
         context.clearRect(0, 0, width, height);
-        context.fillStyle = '#f8fcff';
-        context.strokeStyle = '#dbeafe';
+        context.fillStyle = '#c5dced';
+        context.strokeStyle = '#b8d3e8';
         context.lineWidth = 0.9;
 
         if (accumulationEnabled) {
@@ -228,11 +228,12 @@ export function initializeSeasonalSnow() {
             gradient.addColorStop(0, '#ffffff');
             gradient.addColorStop(1, '#dcecf8');
             context.fillStyle = gradient;
+            context.strokeStyle = '#dbeafe';
             context.fill();
             context.stroke();
         }
 
-        context.fillStyle = '#f8fcff';
+        context.fillStyle = '#c5dced';
         fragments = fragments.filter(fragment => fragment.life > 0 && fragment.y < height + 10);
         for (const fragment of fragments) {
             fragment.life -= elapsed;
